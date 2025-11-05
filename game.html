@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Neon Galaxy Stick Figure Game</title>
+<style>
+  body { margin: 0; overflow: hidden; background: black; }
+  canvas { display: block; background: black; }
+  #hud {
+    position: absolute;
+    top: 10px; left: 10px;
+    color: white; font-family: sans-serif; font-size: 20px;
+  }
+  #gameOver {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+    display: none;
+    font-family: sans-serif;
+    color: red;
+  }
+  #restartBtn {
+    margin-top: 20px;
+    padding: 10px 20px;
+    font-size: 18px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<div id="hud">Distance: 0 m</div>
+<div id="gameOver">
+    <div>You Died!</div>
+    <button id="restartBtn">Restart</button>
+</div>
+<canvas id="game"></canvas>
+
+<!-- Background Music -->
+<audio id="bgMusic" loop>
+    <source src="https://cdn.pixabay.com/download/audio/2022/03/16/audio_6b9c7b9b18.mp3?filename=fun-happy-game-loop-110041.mp3" type="audio/mpeg">
+    Your browser does not support the audio element.
+</audio>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const hud = document.getElementById('hud');
+const gameOverDiv = document.getElementById('gameOver');
+const restartBtn = document.getElementById('restartBtn');
+
+let gamePaused = false;
+
+// Neon color palette
+const neonColors = ["#FF00FF", "#00FFFF", "#39FF14", "#FF073A", "#FFFF33", "#FF6EC7"];
+
+// --- Stick figure ---
+const player = {
+    x: 150,
+    y: 300,
+    vx: 5,
+    vy: 0,
+    onGround: false,
+    color: neonColors[Math.floor(Math.random() * neonColors.length)]
+};
+
+const gravity = 0.5;
+let ramps = [];
+let totalDistance = 0;
+
+const keys = {};
+document.addEventListener('keydown', e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener('keyup', e=>keys[e.key.toLowerCase()]=false);
+
+// --- Starfield background ---
+const numStars = 150;
+let stars = [];
+
+function initStars() {
+    stars = [];
+    for(let i=0; i<numStars; i++){
+        stars.push({
+            x: Math.random() * canvas.width,
+            y: Math.random() * canvas.height,
+            size: Math.random() * 2 + 1,
+            speed: Math.random() * 0.5 + 0.2,
+            color: ["white", "#AAAAFF", "#FFAAFF"][Math.floor(Math.random()*3)]
+        });
+    }
+}
+
+initStars();
+
+// --- Initialize ramps ---
+function resetGame() {
+    player.x = 150;
+    player.y = 300;
+    player.vx = 5;
+    player.vy = 0;
+    player.onGround = false;
+    player.color = neonColors[Math.floor(Math.random() * neonColors.length)];
+    ramps = [];
+    totalDistance = 0;
+    gamePaused = false;
+    gameOverDiv.style.display = "none";
+
+    let lastX = 0;
+    let lastY = canvas.height - 150;
+    for(let i=0; i<5; i++){
+        const gap = 100 + Math.random()*100;
+        const heightOffset = (Math.random() - 0.5) * 80;
+        const newY = Math.min(canvas.height - 50, Math.max(150, lastY + heightOffset));
+        const rampColor = neonColors[Math.floor(Math.random() * neonColors.length)];
+        ramps.push({ x: lastX, y: newY, width: 200, height: 20, color: rampColor });
+        lastX += 200 + gap;
+        lastY = newY;
+    }
+}
+
+// --- Restart button ---
+restartBtn.addEventListener('click', ()=>resetGame());
+
+function update() {
+    if(gamePaused) return;
+
+    if(keys['arrowup'] && player.onGround) player.vy = -12;
+
+    const baseSpeed = 5;
+    const speedIncrease = totalDistance / 500;
+    const maxSpeed = 12;
+    player.vx = Math.min(baseSpeed + speedIncrease, maxSpeed);
+
+    player.vy += gravity;
+    player.vy *= 0.99;
+    player.y += player.vy;
+    player.x += player.vx;
+    totalDistance += player.vx / 10;
+
+    player.onGround = false;
+    let onAnyRamp = false;
+    for(let ramp of ramps){
+        if(player.x > ramp.x && player.x < ramp.x + ramp.width &&
+           player.y + 45 > ramp.y && player.y + 45 < ramp.y + ramp.height + 10 &&
+           player.vy >= 0){ // adjusted for bigger stick figure height
+            player.y = ramp.y - 45; // adjust for bigger stick figure
+            player.vy = 0;
+            player.onGround = true;
+            onAnyRamp = true;
+        }
+    }
+
+    if(player.y + 45 >= canvas.height && !onAnyRamp){ // adjust collision for height
+        player.vx = 0;
+        player.vy = 0;
+        gamePaused = true;
+        gameOverDiv.style.display = "block";
+    }
+
+    // --- Generate new ramps ---
+    if(ramps[0].x + ramps[0].width < player.x - 200){
+        ramps.shift();
+        const lastRamp = ramps[ramps.length-1];
+        const minGap = 80;
+        const maxGap = 150;
+        const speedFactor = (player.vx - baseSpeed) / (maxSpeed - baseSpeed);
+        const gap = minGap + (maxGap - minGap) * speedFactor + Math.random() * 20;
+        const heightOffset = (Math.random() - 0.5) * 80;
+        const newY = Math.min(canvas.height - 50, Math.max(150, lastRamp.y + heightOffset));
+        const rampColor = neonColors[Math.floor(Math.random() * neonColors.length)];
+        ramps.push({ x: lastRamp.x + 200 + gap, y: newY, width: 200, height: 20, color: rampColor });
+    }
+
+    hud.textContent = `Distance: ${Math.floor(totalDistance)} m`;
+}
+
+function draw() {
+    // --- Galaxy background ---
+    ctx.fillStyle = "black";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    for(let star of stars){
+        ctx.fillStyle = star.color;
+        ctx.beginPath();
+        ctx.arc(star.x, star.y, star.size, 0, Math.PI*2);
+        ctx.fill();
+        star.x -= star.speed + player.vx * 0.05;
+        if(star.x < 0) {
+            star.x = canvas.width;
+            star.y = Math.random() * canvas.height;
+        }
+    }
+
+    // Draw ramps
+    for(let ramp of ramps){
+        ctx.fillStyle = ramp.color;
+        ctx.fillRect(ramp.x - player.x + 150, ramp.y, ramp.width, ramp.height);
+    }
+
+    // Draw bigger stick figure
+    const px = 150;
+    const py = player.y;
+
+    ctx.strokeStyle = player.color;
+    ctx.lineWidth = 3; // thicker lines for bigger figure
+
+    // Head
+    const headX = px;
+    const headY = py - 25;
+    ctx.beginPath();
+    ctx.arc(headX, headY, 15, 0, Math.PI*2);
+    ctx.stroke();
+
+    // Body
+    ctx.beginPath();
+    ctx.moveTo(headX, headY + 15);
+    ctx.lineTo(headX, headY + 60);
+    ctx.stroke();
+
+    // Arms
+    ctx.beginPath();
+    ctx.moveTo(headX - 20, headY + 30);
+    ctx.lineTo(headX + 20, headY + 30);
+    ctx.stroke();
+
+    // Legs
+    ctx.beginPath();
+    ctx.moveTo(headX, headY + 60);
+    ctx.lineTo(headX - 30, headY + 90);
+    ctx.moveTo(headX, headY + 60);
+    ctx.lineTo(headX + 30, headY + 90);
+    ctx.stroke();
+
+    // --- Draw "Made by Kaleb" text ---
+    ctx.fillStyle = "white";
+    ctx.font = "16px sans-serif";
+    ctx.textAlign = "right";
+    ctx.fillText("Made by Kaleb", canvas.width - 10, 20);
+}
+
+function loop(){
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+// --- Start game ---
+resetGame();
+loop();
+
+// --- Music ---
+const music = document.getElementById('bgMusic');
+music.volume = 0.5;
+music.play().catch(() => {
+    document.body.addEventListener('click', () => music.play());
+});
+
+// Resize handler
+window.addEventListener('resize', ()=>{
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    initStars();
+});
+</script>
+</body>
+</html>
